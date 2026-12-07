@@ -61,16 +61,12 @@ a { color: var(--link); text-underline-offset: 2px; }
   color: var(--navy);
   font-size: 9pt;
 }
-.keep { white-space: nowrap; }
-.print-reference { display: none; }
 @page { size: Letter; margin: 0; }
 @media print {
   html, body { background: var(--paper); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   main { max-width: none; }
   .page { margin: 0; min-height: 11in; break-after: page; }
   .page:last-child { break-after: auto; }
-  .screen-reference { display: none; }
-  .print-reference { display: inline; }
 }
 @media screen and (max-width: 700px) {
   .page, .page:first-child { padding: 26px 21px 30px; min-height: auto; }
@@ -130,7 +126,7 @@ a { color: var(--link); text-underline-offset: 2px; }
 <p>At Tuesday’s morning planning meeting, Codex will pull up Monday’s debrief so Maya can fit the import check around the rest of her day. This is the routine Maya has built with Review Assistant and follows every workday. She starts with the previous debrief and ends by recording what got done and what carries forward.</p>
 <h2 id="saved">What Review Assistant saved</h2>
 <p>RA writes each receipt to the journal database and checks that it can read it back before updating the daily and project views. The receipts hold the decision and findings. The plan records what Maya agreed to do, and the review records where she left off. A fresh chat can look up those records even when an earlier chat has been summarized or is unavailable.</p>
-<p>For details on capture, storage, and recovery, see the <a class="screen-reference" href="Review-Assistant-Architecture.pdf">Review Assistant technical document</a><span class="print-reference">Review Assistant technical document (<code class="keep">Review-Assistant-Architecture.pdf</code>)</span>.</p>
+<p>For details on capture, storage, and recovery, see the <a href="https://github.com/dotnetdavid/review-assistant/blob/main/docs/Review-Assistant-Architecture.pdf">Review Assistant arc42 architecture document</a>.</p>
 
 <h2>Closing the week on Friday</h2>
 <p>On Friday afternoon, Maya starts her weekly review. Codex brings up the week’s debriefs and checks the work receipts behind them. On the reporting project, Maya finished and verified the report fix on Thursday. On another project, she completed a teammate’s code review. <span class="keep">CSV-042</span> moved forward too. She decided to keep the headers for this release and confirmed two dependencies. The overnight import check carries into next week.</p>
