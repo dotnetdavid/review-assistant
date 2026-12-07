@@ -1,6 +1,6 @@
 # Review Assistant
 
-![A female android retrieves a glowing green work receipt from a terminal overlooking a dark, rain-soaked city.](docs/review-assistant-hero.png)
+![Review Assistant title beside an android at a neon checklist terminal overlooking a cyberpunk city.](docs/review-assistant-hero.png)
 
 Review Assistant gives Codex, an AI coding assistant, a way to save important details from a chat. Ask it to remember a decision, and it can save a short note with what you decided, why, and what to do next. Review Assistant calls that note a **work receipt**. Receipts go into a journal on your computer, where a new chat can find them later.
 
