@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review Assistant — Technical Architecture</title>
+<style>
+:root{color-scheme:light;--ink:#14243a;--navy:#142d50;--blue:#234d81;--muted:#40546b;--line:#c8d4e3;--tint:#edf3fa}
+*{box-sizing:border-box}body{margin:0;background:#e9eef5;color:var(--ink);font:10.8pt/1.37 "Segoe UI",Arial,sans-serif}
+main{max-width:8.5in;margin:auto}.page{position:relative;background:#fff;margin:16px 0;padding:.48in .57in .55in;min-height:10.65in}
+h1,h2,h3{color:var(--navy);line-height:1.12;break-after:avoid}h1{font-size:39pt;letter-spacing:-.03em;margin:32px 0 2px}h2{font-size:25pt;letter-spacing:-.022em;margin:14px 0 12px}h3{font-size:13.4pt;margin:16px 0 5px}
+p{margin:0 0 10px}ul,ol{margin:5px 0 12px;padding-left:23px}li{margin:3px 0}
+a{color:#1b4d88;text-underline-offset:2px}code{font: .91em Consolas,"Courier New",monospace;overflow-wrap:anywhere}
+.deck{font-size:15pt;color:var(--muted);margin:6px 0 22px}.lead{font-size:12pt;line-height:1.42}
+.top{display:flex;justify-content:space-between;border-bottom:1.5px solid var(--blue);padding-bottom:7px;color:var(--navy);font-weight:650;font-size:9pt}
+footer{position:absolute;bottom:.26in;left:.57in;right:.57in;display:flex;justify-content:space-between;color:var(--muted);font-size:9pt;border-top:1px solid var(--line);padding-top:5px}
+table{width:100%;border-collapse:collapse;margin:7px 0 12px;font-size:10pt;line-height:1.33}
+#dictionary1 td:nth-child(-n+3),#dictionary2 td:nth-child(-n+3){white-space:nowrap}#dictionary1 th:nth-child(1),#dictionary2 th:nth-child(1){width:22%}#dictionary1 th:nth-child(2),#dictionary2 th:nth-child(2){width:10%}#dictionary1 th:nth-child(3),#dictionary2 th:nth-child(3){width:12%}
+caption{text-align:left;font-weight:650;color:var(--navy);margin-bottom:4px}th,td{padding:6px 8px;vertical-align:top;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--navy);color:white}tbody tr:nth-child(even){background:#f3f6fb}
+.note,.sample{background:var(--tint);border-left:3px solid var(--blue);padding:10px 13px;margin:10px 0 13px;break-inside:avoid}
+.note p:last-child,.sample p:last-child{margin-bottom:0}.small,figcaption{font-size:9.7pt;color:var(--muted)}.xref{font-size:.88em;white-space:nowrap}
+figcaption{margin-top:6px}figure{margin:9px 0 12px;break-inside:avoid}svg{display:block;width:100%;height:auto;font-family:"Segoe UI",Arial,sans-serif}.lane,.node-title{fill:#142d50;font-weight:700}.lane{font-size:11px;letter-spacing:.05em}.node-title{font-size:15px}.sub,.label,.label-w{fill:#344d6b;font-size:13px}.mono{fill:#142d50;font:13px Consolas,monospace}
+nav ul{columns:2;list-style:none;padding-left:0;column-gap:22px}nav li{break-inside:avoid;margin-bottom:7px}
+.key{font-weight:650;color:var(--navy)}dl{margin:7px 0}dt{font-weight:650;color:var(--navy)}dd{margin:0 0 7px}
+@page{size:Letter;margin:0}
+@media print{html,body{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{max-width:none}.page{margin:0;min-height:11in;break-after:page}.page:last-child{break-after:auto}a{color:#1e4c80}}
+@media screen and (max-width:720px){.page{margin:0 0 10px;padding:24px 18px;min-height:auto}footer{position:static;margin-top:22px}h1{font-size:29pt}h2{font-size:21pt}nav ul{columns:1}}
+</style></head><body><main>
+<section class="page" id="intro">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h1>Review Assistant</h1>
+<p class="deck">Technical architecture and operating specification</p>
+<p class="lead">AI coding chats contain decisions, reasons, and follow-ups that can be lost when an earlier conversation is summarized or a fresh chat starts. Review Assistant (RA) is a Codex skill and a set of local tools that preserve those facts as short, durable entries for project work and ad hoc work. The engineer uses those entries to plan what comes next, compare outcomes with the plan, and see what is still open.</p>
+<p>RA calls each saved entry a <strong>work receipt</strong>. A receipt can record what happened, why it mattered, the evidence behind it, and any follow-up. Codex saves receipts at meaningful stopping points when the skill’s capture instructions apply. The engineer can also request a save. The <strong>canonical journal</strong> is the authoritative ordered record of those receipts. A <strong>projection</strong> is a derived Markdown view of a receipt, organized for browsing by day or project.</p>
+<p>The engineer is the operator. Codex is the AI coding assistant they use to do the work and run the review workflow. RA stores the decisions the workflow captures. A fresh chat starts with the work the engineer identifies and reads the saved records. It cannot count on the earlier conversation being available or intact.</p>
+<div class="note"><p><strong>Start with the two chats.</strong> An engineer considers renaming the columns in a CSV export, saves the decision in one Codex chat, and picks up its follow-up in a fresh chat. The <a href="#capture">CSV walkthrough</a> shows both handoffs before explaining their storage mechanics.</p></div>
+<nav aria-label="Contents"><h3>Contents</h3><ul>
+<li><a href="#intro">1 · Introduction and Goals</a></li><li><a href="#context">2 · Constraints</a></li><li><a href="#scope">3 · Context and Scope</a></li><li><a href="#strategy">4 · Solution Strategy</a></li><li><a href="#blocks">5 · Building Block View</a></li><li><a href="#capture">6 · Runtime View</a></li><li><a href="#deploy">7 · Deployment View</a></li><li><a href="#concepts">8 · Crosscutting Concepts</a></li><li><a href="#decisions">9 · Architecture Decisions</a></li><li><a href="#quality">10 · Quality Requirements</a></li><li><a href="#risks">11 · Risks and Technical Debt</a></li><li><a href="#glossary">12 · Glossary</a></li><li><a href="#model">Appendix A · Physical Data Model</a></li><li><a href="#evidence">Appendix B · Evidence</a></li>
+</ul></nav>
+<p class="small">December 2026 · Codex deployment · Architecture organized using <a href="https://arc42.org/overview/">arc42</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>01</span></footer>
+</section>
+
+<section class="page" id="context">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>2 · Constraints</h2>
+<p>The documented installation serves one engineer on a Windows workstation. The supported writer is a native Windows Python process operating on a local NTFS home. Its home-wide lock coordinates participating writes. PostgreSQL runs in Docker under WSL. The organization of project journals, plan files, and views supports private, local browsing in Obsidian. <a class="xref" href="#evidence">[E1–E3]</a></p>
+<h2 id="scope">3 · Context and Scope</h2>
+<p>The RA skill is a set of operating instructions loaded into Codex. Codex interprets the conversation, gathers evidence, and invokes tools. The installed writer and reader participate when called. Other project files can supply evidence, and calendar, email, and the local report site connect at defined workflow steps.</p>
+<figure><svg viewBox="0 0 690 326" role="img" aria-labelledby="ctitle cdesc"><title id="ctitle">Review Assistant system context</title><desc id="cdesc">The engineer uses Codex with the RA skill. Codex reads project and calendar evidence and calls the writer and direct reader. The writer updates PostgreSQL and local files. The reader retrieves a PostgreSQL snapshot. Obsidian reads local Markdown. The scheduled backup path reads PostgreSQL and writes and verifies local dumps.</desc>
+<defs><marker id="carr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#234d81"/></marker></defs>
+<rect x="190" y="58" width="312" height="129" rx="8" fill="#edf3fa" stroke="#9eb4cf"/><text x="345" y="76" class="lane" text-anchor="middle">REVIEW ASSISTANT · CODEX WORKFLOW</text>
+<g fill="#f4f7fb" stroke="#9eb4cf"><rect x="248" y="1" width="195" height="30" rx="5"/><rect x="1" y="66" width="141" height="57" rx="5"/><rect x="549" y="66" width="140" height="57" rx="5"/><rect x="262" y="90" width="167" height="32" rx="5"/><rect x="201" y="151" width="126" height="28" rx="5"/><rect x="364" y="151" width="126" height="28" rx="5"/><rect x="186" y="217" width="206" height="47" rx="5"/><rect x="454" y="217" width="234" height="47" rx="5"/><rect x="1" y="222" width="124" height="38" rx="5"/></g>
+<g text-anchor="middle" class="node-title"><text x="345" y="21">Engineer / operator</text><text x="71" y="88">Project evidence</text><text x="619" y="88">Calendar</text><text x="345" y="111">Codex + RA skill</text><text x="264" y="170">Native writer</text><text x="427" y="170">Direct reader</text><text x="289" y="236">Local files · NTFS</text><text x="571" y="236">PostgreSQL · WSL / Docker</text><text x="63" y="245">Obsidian</text></g>
+<g text-anchor="middle" class="sub"><text x="71" y="106">specs and journal</text><text x="619" y="106">commitments</text><text x="289" y="253">Markdown, recovery, dumps</text><text x="571" y="253">baseline and committed tail</text></g>
+<g stroke="#234d81" stroke-width="1.4" fill="none" marker-end="url(#carr)"><path d="M345 31V58"/><path d="M262 104H142"/><path d="M429 104H549"/><path d="M286 122V151"/><path d="M401 122V151"/><path d="M250 179V217"/><path d="M310 179V209H472V217"/><path d="M461 179V199H571V217"/><path d="M125 243H186"/></g>
+<g class="label" text-anchor="middle"><text x="354" y="49" text-anchor="start">starts work / reviews</text><text x="197" y="98">read</text><text x="493" y="98">read</text><text x="240" y="141">save</text><text x="444" y="141">lookup</text><text x="211" y="201">write</text><text x="366" y="204">append + verify</text><text x="555" y="194">read snapshot</text><text x="155" y="236">read</text></g><rect x="455" y="290" width="233" height="31" rx="5" fill="#f4f7fb" stroke="#9eb4cf"/><text x="571" y="310" class="node-title" text-anchor="middle">Scheduled backup / verification</text><path d="M576 290V264" stroke="#234d81" stroke-width="1.4" fill="none" marker-end="url(#carr)"/><text x="589" y="282" class="label">read for dump</text><path d="M455 305H290V264" stroke="#234d81" stroke-width="1.4" fill="none" marker-end="url(#carr)"/><text x="367" y="298" text-anchor="middle" class="label">write / verify dump</text></svg>
+<figcaption>Figure 1. Codex coordinates the workflow. Arrows show which component initiates each action. Codex also reads plans, reviews, backlog records and Markdown views directly. Scheduled backup checks read the database and write or verify dumps. Email, approved calendar actions and report promotion are downstream handoffs described in <a href="#concepts">§8</a>.</figcaption></figure>
+<p><strong>Project evidence.</strong> Aegis is a development workflow for specifying, approving, and verifying changes. When a Codex chat identifies an Aegis-governed project, it can read that project’s specifications and journal. RA saves its own receipt and can link to the source. Ad hoc work can be captured without a project journal.</p>
+<p><strong>External connections.</strong> Obsidian reads Markdown from disk. Google Calendar supplies commitments. Gmail sends the explicitly authorized morning brief. A local Nginx site serves individually approved weekly reports. See <a href="#concepts">§8</a> for the approvals and evidence at these boundaries.</p>
+
+<footer><span>Codex deployment · December 2026</span><span>02</span></footer>
+</section>
+
+<section class="page" id="strategy">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>4 · Solution Strategy</h2>
+<p>Keep a durable record of meaningful decisions and their follow-ups, then use it alongside the actual plans and task records. Preserve the original journal bytes through migration so that historical comparison and rollback can establish whether the record changed. Keep the existing Markdown views so the engineer can browse a day or project in familiar tools. <a class="xref" href="#evidence">[E1, E5]</a></p>
+<h2 id="blocks">5 · Building Block View</h2>
+<table><thead><tr><th>Piece</th><th>Responsibility and normal I/O</th></tr></thead><tbody>
+<tr><td>Codex + installed RA skill</td><td>Interprets the conversation, discovers project context, decides when to call capture under the skill rules, routes meetings, and stages agreed outputs.</td></tr>
+<tr><td><code>review_assistant.py</code> + <code>primary_journal.py</code></td><td><code>log</code> makes a receipt, writes the database tail and updates both views. <code>recover-primary</code> resumes the retained operation. <code>write</code> coordinates other approved RA files under the same native home lock.</td></tr>
+<tr><td><code>read_journal.py</code></td><td>Reads the database journal in one consistent snapshot in PostgreSQL mode. Supports normal journal lookups and is hash-pinned by the writer for archive and mode changes.</td></tr>
+<tr><td>PostgreSQL journal</td><td>Stores an imported baseline, an ordered tail of later receipts, and migration provenance. <a href="#model">Appendix A</a> explains why there are four tables and which paths use them.</td></tr>
+<tr><td>Local files</td><td>Hold derived views, plans, reviews, the backlog register and history, the historical archive, and recovery state. These records answer different questions.</td></tr>
+</tbody></table>
+<h3>Which record answers the question?</h3>
+<table><thead><tr><th>Question</th><th>Record to read</th></tr></thead><tbody>
+<tr><td>What decision or outcome was captured?</td><td>Canonical journal. Inspect linked project evidence for the underlying work.</td></tr>
+<tr><td>What did the engineer agree to do today?</td><td>Dated daily plan and its appended adjustments. A saved plan records intent.</td></tr>
+<tr><td>Is an RA task open or closed?</td><td><code>backlog/backlog.md</code> for current state, <code>backlog/journal.md</code> for supporting history. A receipt can support a change to the register.</td></tr>
+<tr><td>What was reviewed or published?</td><td>Saved review or report artifact. For publication, inspect the promotion record and the verified served copy.</td></tr>
+</tbody></table>
+<p class="small">In this document, “project journal” means the project-owned evidence file. “Project view” means the Markdown projection RA writes. Wording in older project prompts reflects the earlier storage model. Current mode files and installed code determine the journal path. <a class="xref" href="#evidence">[E1–E3]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>03</span></footer>
+</section>
+
+<section class="page" id="capture">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>6 · Runtime View</h2>
+<h3>Chat 1 · A decision about the CSV export</h3>
+<p>An engineer maintaining a reporting project tells Codex they’re considering renaming the columns in a comma-separated values (CSV) export. Codex checks the workspace, finds that the export belongs to a larger Aegis-governed project, and opens the project journal. An entry records that an existing report depends on the current column names. The engineer decides to keep the names for this release and identify other dependent reports before revisiting the change.</p>
+<div class="sample"><p><strong>Synthetic work receipt · CSV-042</strong></p><dl><dt>Decision</dt><dd>Keep the existing export column names for this release.</dd><dt>Reason and evidence</dt><dd>The reporting project journal identifies a report that consumes the existing names.</dd><dt>Follow-up</dt><dd>Identify the other reports that depend on those names.</dd></dl><p class="small">CSV-042 is a fictional work-item reference used throughout this document. The entry above is an illustration of the receipt’s content.</p></div>
+<h3>Who starts the save and what completes it</h3>
+<ol>
+<li>The engineer makes the decision. At that meaningful stopping point, Codex follows the installed skill’s capture rules and checks recent evidence for duplication. The engineer can also explicitly ask to save an entry.</li>
+<li>Codex passes the known facts and applicable project reference to the native writer. The writer records the receipt in PostgreSQL and reads it back. It then updates the daily and project views. For ad hoc work without an identified project, the helper defaults the project label to <code>Unspecified</code>. <a class="xref" href="#evidence">[E1, E2]</a></li>
+<li>The helper’s completed result establishes journal and view verification for that operation. The engineer can browse the entry in Obsidian. The saved receipt supplies the decision and the project evidence reference for the next chat.</li>
+</ol>
+<h3>Chat 2 · A fresh chat plans the follow-up</h3>
+<p>The next morning, the engineer says “I’m ready for the daily planning” and asks about the CSV export. Codex asks the optional opening check-in and reads recent canonical receipts, the prior review, the two backlog records, saved patterns, and calendar commitments. It consults the morning brief if available. A recent-receipt lookup by “column names” recovers the decision. Following its reference back to the project journal gives the engineer a starting point for the dependency check.</p>
+<p>The engineer agrees to spend 30 minutes identifying affected reports. Codex saves the agreed outcome, time block, and release constraint in the day’s plan and verifies that file. The plan is evidence of intent. A later receipt records what the engineer actually found. The plan can supply a later chat with the next action even when that chat has never seen either conversation. <a class="xref" href="#evidence">[E1, E4, E8]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>04</span></footer>
+</section>
+
+<section class="page" id="meetings">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>6 · Planning and review contracts</h2>
+<p>The operator starts each meeting. The skill routes by the trigger phrase, including ordinary case and punctuation variations. Codex opens with an optional check-in. If the intent is ambiguous, it asks one focused question. If a different trigger arrives during an open meeting, the operator chooses whether to continue, close, or switch. Saving the output and explicitly closing the meeting are separate steps. In a fresh chat the operator briefs Codex on where to resume, and Codex reads the saved records. <a class="xref" href="#evidence">[E1, E4, E8]</a></p>
+<table><thead><tr><th>Operator trigger</th><th>What Codex reads and saves</th></tr></thead><tbody>
+<tr><td>“I’m ready for the daily planning”</td><td>Reads recent receipts, prior review, backlog and commitments. Saves <code>daily/YYYY-MM-DD-plan.md</code>, with one primary outcome, up to two supporting outcomes, deferrals, constraints and protected blocks. Closure authorizes the post-meeting Morning Focus Brief email.</td></tr>
+<tr><td>“I’m here for today’s review”</td><td>Reads the plan and adjustments, receipts, daily view, backlog and commitments. Saves <code>daily/YYYY-MM-DD-review.md</code>, comparing intent and outcomes, identifying carryover, and recording starts and explicit terminal outcomes with supporting titles. Deduplicate by recorded task ID when available and state when the receipt is the unit.</td></tr>
+<tr><td>“I’m ready for the weekly review”</td><td>Reads the week’s receipts, plans/reviews, commitments, decisions and backlog movement. Saves <code>weekly/YYYY-Www-review.md</code> and prepares a private Weekly Status Report draft from the same evidence window. Checks that completed and unfinished work are accurately represented.</td></tr>
+<tr><td>“I’m ready for weekly planning”</td><td>Reads the retrospective, backlog posture, commitments and recurring events. Saves <code>weekly/YYYY-Www-plan.md</code>, with three to five intended outcomes, ordering, risks and guardrails. Daily planning assigns time blocks.</td></tr>
+</tbody></table>
+<p><strong>During the day.</strong> If the dependency check needs to move, the review chat reads the existing plan and its adjustments, relevant receipts and current calendar constraints. The engineer confirms the change, reason, and classification. Codex appends to <code>## Adjustments</code> and verifies the updated plan. The four classes are <em>intentional pivot</em>, <em>necessary interruption</em>, <em>energy adjustment</em>, and <em>drift/avoidance</em>. The CSV release decision stays in the receipt. The time-block change belongs to the plan.</p>
+<div class="note"><p><strong>Weekly window.</strong> The operator confirmed Sunday 00:00 Mountain through the end of Saturday for both the review and the Weekly Status Report. Express this as the half-open interval from Sunday midnight to the next Sunday midnight. The installed skill and Workflow v1 specification still say Saturday-close-to-Saturday-close. Automatic reconciliation of a draft prepared before the week ends is <strong>unverified</strong>. <a class="xref" href="#evidence">[E1, E4, E8]</a></p></div>
+
+<footer><span>Codex deployment · December 2026</span><span>05</span></footer>
+</section>
+
+<section class="page" id="write">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>6 · Write and recovery sequence</h2>
+<p>A <strong>recovery intent</strong> is a private local file containing the receipt UUID, its exact serialized bytes, and each planned view change, including the pre-change and expected final SHA-256 digests. An <strong>acknowledgment</strong> (ACK) is a local digest of the retained event record written after an independent lookup verifies the committed event. <a class="xref" href="#evidence">[E2]</a></p>
+<figure><svg viewBox="0 0 696 459" role="img" aria-labelledby="sequence-arrow-title sequence-arrow-desc"><title id="sequence-arrow-title">Write and recovery sequence</title><desc id="sequence-arrow-desc">The writer assigns a UUID, saves the intent and checks both view digests. The database write transaction locks the table, finds or inserts the row and commits. The verifier then performs a read-only lookup. Local records, acknowledgments and daily and project views are written afterward.</desc><defs><marker id="sequence-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#21477c"/></marker><marker id="sequence-arrow-w" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#54729d"/></marker></defs><rect x="15" y="160" width="666" height="121" rx="5" fill="#edf3fc" stroke="#c2cfe2"/><text x="25" y="179" class="lane" text-anchor="start"><tspan x="25" dy="0">POSTGRESQL WRITE TRANSACTION</tspan></text><rect x="8" y="2" width="150" height="49" rx="5" fill="#f3f6fb" stroke="#c2cfe2"/><text x="83" y="22" class="node-title" text-anchor="middle"><tspan x="83" dy="0">Native writer</tspan></text><text x="83" y="40" class="sub" text-anchor="middle"><tspan x="83" dy="0">capture and recovery</tspan></text><path d="M83 53 V423" fill="none" stroke="#9eacc1" stroke-width="1.65" stroke-dasharray="3 4" /><rect x="193" y="2" width="150" height="49" rx="5" fill="#f3f6fb" stroke="#c2cfe2"/><text x="268" y="22" class="node-title" text-anchor="middle"><tspan x="268" dy="0">NTFS files</tspan></text><text x="268" y="40" class="sub" text-anchor="middle"><tspan x="268" dy="0">private recovery + views</tspan></text><path d="M268 53 V423" fill="none" stroke="#9eacc1" stroke-width="1.65" stroke-dasharray="3 4" /><rect x="369" y="2" width="150" height="49" rx="5" fill="#f3f6fb" stroke="#c2cfe2"/><text x="444" y="22" class="node-title" text-anchor="middle"><tspan x="444" dy="0">PostgreSQL</tspan></text><text x="444" y="40" class="sub" text-anchor="middle"><tspan x="444" dy="0">event table</tspan></text><path d="M444 53 V423" fill="none" stroke="#9eacc1" stroke-width="1.65" stroke-dasharray="3 4" /><rect x="536" y="2" width="150" height="49" rx="5" fill="#f3f6fb" stroke="#c2cfe2"/><text x="611" y="22" class="node-title" text-anchor="middle"><tspan x="611" dy="0">Writer readback</tspan></text><text x="611" y="40" class="sub" text-anchor="middle"><tspan x="611" dy="0">second DB connection</tspan></text><path d="M611 53 V423" fill="none" stroke="#9eacc1" stroke-width="1.65" stroke-dasharray="3 4" /><text x="23" y="74" class="label" text-anchor="start"><tspan x="23" dy="0">Assign UUID and serialize UTF-8 receipt</tspan></text><text x="338" y="74" class="label">Acquire native home lock before intent</text><path d="M83 108 H265" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#sequence-arrow)"/><text x="175.5" y="102" class="label" text-anchor="middle"><tspan x="175.5" dy="0">Save and verify intent</tspan></text><path d="M268 141 H86" fill="none" stroke="#21477c" stroke-width="1.65" stroke-dasharray="4 3" marker-end="url(#sequence-arrow)"/><text x="175.5" y="135" class="label" text-anchor="middle"><tspan x="175.5" dy="0">Check both view digests</tspan></text><path d="M83 207 H441" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#sequence-arrow)"/><text x="263.5" y="201" class="label" text-anchor="middle"><tspan x="263.5" dy="0">BEGIN · lock table · locate UUID or allocate byte range</tspan></text><path d="M444 243 H86" fill="none" stroke="#21477c" stroke-width="1.65" stroke-dasharray="4 3" marker-end="url(#sequence-arrow)"/><text x="263.5" y="237" class="label" text-anchor="middle"><tspan x="263.5" dy="0">Read candidate row in same transaction</tspan></text><path d="M83 269 H441" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#sequence-arrow)"/><text x="263.5" y="263" class="label" text-anchor="middle"><tspan x="263.5" dy="0">COMMIT ends write transaction</tspan></text><path d="M83 307 H608" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#sequence-arrow)"/><text x="347" y="301" class="label" text-anchor="middle"><tspan x="347" dy="0">Start independent lookup by UUID</tspan></text><path d="M611 337 H447" fill="none" stroke="#21477c" stroke-width="1.65" stroke-dasharray="4 3" marker-end="url(#sequence-arrow)"/><text x="527.5" y="331" class="label" text-anchor="middle"><tspan x="527.5" dy="0">SELECT in READ ONLY</tspan></text><path d="M444 348 H608" fill="none" stroke="#21477c" stroke-width="1.35" stroke-dasharray="4 3" marker-end="url(#sequence-arrow)"/><path d="M611 363 H86" fill="none" stroke="#21477c" stroke-width="1.65" stroke-dasharray="4 3" marker-end="url(#sequence-arrow)"/><text x="347" y="357" class="label" text-anchor="middle"><tspan x="347" dy="0">Match committed UUID, range and bytes</tspan></text><path d="M83 391 H265" fill="none" stroke="#54729d" stroke-width="1.65"  marker-end="url(#sequence-arrow-w)"/><text x="175.5" y="385" class="label-w" text-anchor="middle"><tspan x="175.5" dy="0">Retain event and write ACK</tspan></text><path d="M83 420 H265" fill="none" stroke="#54729d" stroke-width="1.65"  marker-end="url(#sequence-arrow-w)"/><text x="175.5" y="414" class="label-w" text-anchor="middle"><tspan x="175.5" dy="0">Replace daily, then project</tspan></text><text x="24" y="450" class="label" text-anchor="start"><tspan x="24" dy="0">Verify both file results, then remove the pending intent.</tspan></text></svg><figcaption>Figure 2. The independent lookup uses a second database connection. The writer stores the matching ACK before either view replacement.</figcaption></figure>
+<p>The writer generates one UUID and embeds it in a UTF-8 Markdown marker for the canonical receipt. The view entries omit that marker. Inside the write transaction it locks the tail table in <code>SHARE ROW EXCLUSIVE</code> mode, uses <code>MAX(end_pos)</code> for the next start, with the fixed baseline length used when the tail is empty, and inserts unless the UUID exists. It requests synchronous commit. The separate connection verifies the persisted UUID, range and bytes. The local ACK proves what was observed by that lookup and which retained event record matches it. Daily and project file writes can still be outstanding.</p>
+<p class="small">The lock protects cooperating writers. The database transaction ends at <code>COMMIT</code>. Intent creation precedes it. The retained event, ACK, and per-file replacements follow it. Each replacement has exact readback. The helper removes the intent only after both views are confirmed. <a class="xref" href="#evidence">[E2, E5]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>06</span></footer>
+</section>
+
+<section class="page" id="recover">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>6 · Recovery and operator evidence</h2>
+<p>When the helper reports uncertainty, Codex inspects the failure and waits for the operator’s direction to run <code>recover-primary</code>. The command reads the fixed pending file for the same RA home and reuses its UUID. It checks both view digests before the database step. A new capture is blocked while a pending intent exists. <a class="xref" href="#evidence">[E1, E2, E8]</a></p>
+<table><thead><tr><th>Stopping point</th><th>Evidence and recovery result</th></tr></thead><tbody>
+<tr><td>Before the operation retained an intent</td><td>There may be no durable record of the proposed decision. Check the helper result and intent state before assuming recovery has anything to replay.</td></tr>
+<tr><td>Intent saved, before database commit</td><td>A valid intent supplies the UUID, bytes and view changes. Recovery checks the views and inserts the event if absent. An invalid intent or unexpected view digest stops the operation for inspection.</td></tr>
+<tr><td>After commit, before ACK or any view update</td><td>The event can already appear in the canonical read. Recovery reuses the committed row if it matches, verifies it independently, and finishes the file changes.</td></tr>
+<tr><td>After just one view updates</td><td>The ACK and one updated view can already exist. Recovery skips a target at its expected final digest and applies the delta to a target at its recorded prior digest. A third state requires inspection.</td></tr>
+<tr><td>Both views written, intent still present</td><td>Recovery checks the final view digests, re-verifies the event, then removes the intent.</td></tr>
+</tbody></table>
+<h3>What the identity guarantees</h3>
+<p>The table’s primary key gives one committed row per UUID. Recovery with the same UUID and same valid receipt bytes reuses that row. The writer rejects a conflicting row for that UUID. A new <code>log</code> creates a new UUID, even for identical work facts or the same task ID. The task ID groups work evidence. It cannot prevent duplicate receipts. <a class="xref" href="#evidence">[E2, E5]</a></p>
+<h3>What the operator can verify</h3>
+<p>Inspect the helper status and the retained intent first. Use the scoped database lookup to verify the UUID and stored range and bytes. Check the ACK against its retained event record. Compare each view against its own expected digest. These checks answer separate questions. A single success message from an earlier stage cannot establish that later stages completed.</p>
+<p class="small"><strong>Observed in prior isolated tests.</strong> The acceptance material records same-identity recovery and failures on either side of the database/file boundary. This draft relied on those receipts and installed source. <a class="xref" href="#evidence">[E2, E5]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>07</span></footer>
+</section>
+
+<section class="page" id="read">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>6 · Canonical read flow</h2>
+<figure><svg viewBox="0 0 696 475" role="img" aria-labelledby="read-arrow-title read-arrow-desc"><title id="read-arrow-title">Canonical read flow</title><desc id="read-arrow-desc">Both Windows reader entry points open the same repeatable read and read only snapshot. They fetch the pinned baseline in ordinal order and the event tail in byte offset order. They reconstruct and verify the bytes before UTF-8 decoding and filters.</desc><defs><marker id="read-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#21477c"/></marker><marker id="read-arrow-w" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#54729d"/></marker></defs><rect x="14" y="1" width="312" height="53" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="27" y="19" class="lane" text-anchor="start"><tspan x="27" dy="0">DEFAULT CODEX READER</tspan></text><text x="27" y="39" class="mono" text-anchor="start"><tspan x="27" dy="0">read_journal.py</tspan></text><rect x="370" y="1" width="312" height="53" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="383" y="19" class="lane" text-anchor="start"><tspan x="383" dy="0">ALTERNATE DIRECT READER</tspan></text><text x="383" y="39" class="mono" text-anchor="start"><tspan x="383" dy="0">read_journal_fast.py</tspan></text><path d="M170 55 V77 H348" fill="none" stroke="#21477c" stroke-width="1.65"/><path d="M526 55 V77 H348 V93" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#read-arrow)"/><rect x="108" y="95" width="480" height="64" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="121" y="113" class="lane" text-anchor="start"><tspan x="121" dy="0">ONE POSTGRESQL SNAPSHOT</tspan></text><text x="121" y="133" class="node-title" text-anchor="start"><tspan x="121" dy="0">REPEATABLE READ · READ ONLY</tspan></text><text x="121" y="151" class="sub" text-anchor="start"><tspan x="121" dy="0">Read byte ranges and snapshot-end watermark</tspan></text><path d="M222 160 V183 H173 V197" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#read-arrow)"/><path d="M472 160 V183 H523 V197" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#read-arrow)"/><rect x="14" y="200" width="321" height="70" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="27" y="218" class="lane" text-anchor="start"><tspan x="27" dy="0">BASELINE</tspan></text><text x="27" y="238" class="mono" text-anchor="start"><tspan x="27" dy="0">ra_v1.ra_raw_stage</tspan></text><text x="27" y="256" class="sub" text-anchor="start"><tspan x="27" dy="0">Pinned snapshot digest · ORDER BY ordinal</tspan></text><rect x="361" y="200" width="321" height="70" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="374" y="218" class="lane" text-anchor="start"><tspan x="374" dy="0">TAIL</tspan></text><text x="374" y="238" class="mono" text-anchor="start"><tspan x="374" dy="0">ra_shadow_v1.ra_shadow_event</tspan></text><text x="374" y="256" class="sub" text-anchor="start"><tspan x="374" dy="0">All event ranges · ORDER BY start_pos, end_pos</tspan></text><path d="M173 271 V291 H279 V310" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#read-arrow)"/><path d="M523 271 V291 H417 V310" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#read-arrow)"/><rect x="108" y="313" width="480" height="71" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="121" y="331" class="lane" text-anchor="start"><tspan x="121" dy="0">WINDOWS RECONSTRUCTION</tspan></text><text x="121" y="351" class="node-title" text-anchor="start"><tspan x="121" dy="0">Append bytes in order</tspan></text><text x="121" y="369" class="sub" text-anchor="start"><tspan x="121" dy="0">Check lengths, contiguity, baseline SHA-256 and snapshot end</tspan></text><path d="M348 385 V404" fill="none" stroke="#21477c" stroke-width="1.65"  marker-end="url(#read-arrow)"/><rect x="108" y="407" width="480" height="67" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="121" y="425" class="lane" text-anchor="start"><tspan x="121" dy="0">RETURN RESULT</tspan></text><text x="121" y="445" class="node-title" text-anchor="start"><tspan x="121" dy="0">Decode UTF-8, then select receipts</tspan></text><text x="121" y="463" class="sub" text-anchor="start"><tspan x="121" dy="0">Written date range, literal text, recent entries or task history</tspan></text></svg><figcaption>Figure 3. Both clients read the same database snapshot shape. The canonical reader verifies the byte stream before selection.</figcaption></figure>
+<p>The reader takes one PostgreSQL <code>REPEATABLE READ READ ONLY</code> snapshot. The pinned baseline is the selected import of historical Markdown bytes, ordered by ordinal. The tail is later committed receipts, ordered by start and end offsets. The reader checks range lengths and contiguity from zero, compares the assembled baseline’s SHA-256 with the pinned digest, and verifies final length against the maximum end offset in that snapshot. The query supplies no independent endpoint or per-tail digest. It validates UTF-8 before CLI output. <a class="xref" href="#evidence">[E3]</a></p>
+<p>Selection happens after reconstruction. The reader supports inclusive written heading dates, case-insensitive literal matching, recent entries in append order, task history by explicit task ID, and summary counts and byte fingerprints. A first observed date is evidence about the recorded history. Task history uses the earliest observed written date for selected explicit task IDs. A historical archive ends at the cutover checkpoint. A failed current read is surfaced as an error because an archive cannot supply later commits.</p>
+<p class="small">The writer pins <code>read_journal.py</code> for archive and mode-change verification. Capture itself uses the separate per-event readback in <a href="#write">the write sequence</a>. <strong>Validation note.</strong> Prior direct-read benchmarks found matching output on ten successful cases and equivalent error behavior on three invalid inputs. The alternate <code>read_journal_fast.py</code> is available for direct reads. The evidence records no scheduler switch to that entry point. <a class="xref" href="#evidence">[E2, E3, E6]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>08</span></footer>
+</section>
+
+<section class="page" id="deploy">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>7 · Deployment View</h2>
+<p><strong>Observed configuration.</strong> Both active mode files contain <code>postgres</code>. Native Windows runs the RA helper and readers against an NTFS home. The configured local transport crosses into WSL and Docker to reach PostgreSQL. The configured database path can be unavailable while the workstation or WSL is stopped. At this review the WSL distributions were stopped, so the metadata-only catalog evidence cited in Appendix A predates this draft. <a class="xref" href="#evidence">[E2, E3, E5, E7, E9]</a></p>
+<table><thead><tr><th>Placement</th><th>Writes and reads</th></tr></thead><tbody>
+<tr><td>Native Windows / NTFS</td><td>Writer serializes RA writes with <code>LockFileEx</code>. It persists recovery artifacts, projections and approved files. Direct reader clients retrieve a journal snapshot. Obsidian reads and renders Markdown files for this workflow.</td></tr>
+<tr><td>WSL / Docker</td><td>Hosts PostgreSQL. The writer appends the event tail and reads it back. Journal clients issue read-only transactions. Logical backups read the database and write dump files through their runner.</td></tr>
+<tr><td>Windows Task Scheduler / backup runner</td><td>Runs the recorded logical backup task. The backup verifier checks an exact four-table inventory. Prior evidence records a Session 0 run and an isolated restore of a database dump. <a class="xref" href="#evidence">[E7]</a></td></tr>
+<tr><td>Codex scheduled jobs</td><td>Earlier audit records hourly capture definitions and a morning-brief schedule. Those definitions show intended execution, including a pre-planning brief. A run’s output and send verification establish what was actually produced. Full dispatch drain and any change to the alternate reader remain unverified.</td></tr>
+</tbody></table>
+<h3>Historical trial · Markdown authority</h3>
+<p>The initial native workflow appended the active Markdown journal and its views first, retained the event in an outbox, then mirrored it to PostgreSQL. The live file remained authoritative during that trial. An outage could leave file writes complete and database delivery pending. A coverage audit found gaps, then migration backfilled missing ranges with their original UUIDs, offsets and bytes. Later reader and writer cutovers made PostgreSQL authoritative and archived the active Markdown file. Current recovery uses <code>recover-primary</code>. The mirror retry procedure belongs to the earlier mode. <a class="xref" href="#evidence">[E1, E5]</a></p>
+<h3>Guarded rollback</h3>
+<p>The documented rollback requires a complete PostgreSQL reconstruction including post-archive events, no pending receipt, and a compatible existing file prefix if one exists. The helper verifies the rebuilt active file and preserves the historical archive. Reader and writer modes have coordinated procedures in the project README. This is a controlled rollback path. A cold workstation recovery depends on the available database backup and separate local artifacts. <a class="xref" href="#evidence">[E2, E5, E7]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>09</span></footer>
+</section>
+
+<section class="page" id="concepts">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>8 · Crosscutting Concepts</h2>
+<table><thead><tr><th>Contract</th><th>Rules and completion evidence</th></tr></thead><tbody>
+<tr><td>Capture and privacy</td><td>Use known project, task and evidence references, decisions and rationale, completed actions, commitments and open loops. Use known facts only. The helper supplies defaults for some absent fields. Keep transcripts, secrets and sensitive personal data out of receipts. Report successful capture only after the helper reports verification. <a class="xref" href="#evidence">[E1, E2]</a></td></tr>
+<tr><td>Coordinated file writes</td><td>Stage UTF-8 content outside the RA home. The helper takes a home-relative target. Use create for new files and append for adjustments and backlog history. Append/replace require the current digest and successful readback. Stale digests require reread and reconciliation.</td></tr>
+<tr><td>Backlog</td><td>The operator and Codex agree the task change. The register owns current state and the detail journal preserves rationale and evidence. Project notes, daily plans, and calendar entries may link an RA task ID. They have their own roles as project evidence or planning artifacts.</td></tr>
+<tr><td>Calendar and email</td><td>Codex reads Google Calendar commitments for planning. Each mutation requires explicit approval for the action and a verified calendar ID. For a morning planning session, a saved plan and explicit closure drive the approved brief workflow. Codex applies Gmail’s <code>IMPORTANT</code> label and reads back the exact sent message to verify the recipient, subject, labels and both body formats. It reports any failed check. <a class="xref" href="#evidence">[E1, E4, E8]</a></td></tr>
+<tr><td>Weekly Status Report publication</td><td>Codex prepares the private draft from the shared weekly window. The operator approves the specific edition and Codex follows the local publication runbook. Suitability review, a promotion receipt, a matching hash, and verification of the served copy establish the handoff. Meeting closure alone grants no publication authority. <a class="xref" href="#evidence">[E4, E8]</a></td></tr>
+</tbody></table>
+<p class="small"><strong>Documented but not exercised in this review.</strong> Meeting and downstream action rules above are verified against installed guidance and project specifications. This draft opened no meetings, sent no messages, and ran no publication.</p>
+<h2 id="decisions">9 · Architecture Decisions</h2>
+<p><strong>Use PostgreSQL for the authoritative byte stream.</strong> PostgreSQL makes the append point and committed snapshot a database responsibility. The preceding file-first trial could accept work before the database mirror caught up. Preserving byte-for-byte history retains legacy formatting, supports comparison at cutover, and permits a guarded Markdown rollback. The tradeoff is reconstruction and parsing before a date, text, or task lookup. <a class="xref" href="#evidence">[E2, E3, E5]</a></p>
+<p><strong>Keep Markdown workflows and make partial failure inspectable.</strong> Existing day and project views remain convenient to browse. The writer retains the intended operation to recover the database/filesystem boundary explicitly. The operator keeps authority over changes to the plan, backlog, calendar, and report publication.</p>
+
+<footer><span>Codex deployment · December 2026</span><span>10</span></footer>
+</section>
+
+<section class="page" id="quality">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>10 · Quality Requirements</h2>
+<p>These are testable conditions for the documented design. The evidence column bounds what the current evidence demonstrates. <a class="xref" href="#evidence">[E2–E7]</a></p>
+<table><thead><tr><th>Scenario</th><th>Expected behavior and evidence</th></tr></thead><tbody>
+<tr><td>Fresh chat resumes the CSV task</td><td>The operator can point Codex to the topic, and Codex can recover the saved decision, its evidence reference, and follow-up through the journal and plan. <strong>Documented but not exercised</strong> for the fictional scenario.</td></tr>
+<tr><td>Retry after interruption with a committed receipt and incomplete view updates</td><td>Recovery uses the original UUID, re-verifies the database row, and finishes compatible changes. <strong>Observed</strong> behavior in isolated failure/recovery evidence.</td></tr>
+<tr><td>Imported range is missing or overlapping</td><td>Canonical reader fails on invalid sequence or length. It also rejects a baseline digest mismatch. <strong>Observed</strong> checks in the installed reader and prior acceptance material.</td></tr>
+<tr><td>Verify a logical backup</td><td>Restore to an isolated database and check the expected journal representation. <strong>Observed</strong> for the recorded backup and test environment.</td></tr>
+</tbody></table>
+<h2 id="risks">11 · Risks and Technical Debt</h2>
+<ul>
+<li><strong>Incomplete capture.</strong> Skill instructions rely on Codex recognizing meaningful work and calling the writer. A receipt can be missing before the helper starts. A capture UUID gives no transcript coverage guarantee.</li>
+<li><strong>Tail integrity.</strong> Prior catalog evidence showed effective <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> privileges for the transport identity and no append-only user trigger, rule or policy. Append behavior relies on the application. A clean tail truncation or a same-length valid rewrite can pass the current structural read. The end watermark is calculated inside the same snapshot. Baseline hashing and independent per-event write verification have narrower guarantees.</li>
+<li><strong>Filesystem coordination.</strong> The native lock applies to participating writers. Direct external edits can cause digest conflicts. The two view replacements are independent of each other and of PostgreSQL commit. Full workstation or power-loss recovery is <strong>unverified</strong>.</li>
+<li><strong>Operational evidence gaps.</strong> A successful isolated database restore does not establish recovery of the whole workstation and all local files. A scheduler definition does not establish that its queue drained. The actual signed-out overnight run remains <strong>unverified</strong>.</li>
+<li><strong>Workflow drift.</strong> Installed close-to-close wording remains unresolved. A saved weekly artifact gives evidence of the draft that exists. Coverage through Saturday’s end requires verifying the observed evidence window.</li>
+</ul>
+
+<footer><span>Codex deployment · December 2026</span><span>11</span></footer>
+</section>
+
+<section class="page" id="glossary">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>12 · Glossary</h2>
+<dl>
+<dt>Aegis</dt><dd>A development workflow for specifying, approving, and verifying engineering changes. Its project records can contribute relevant evidence to a Codex chat.</dd>
+<dt>Baseline and tail</dt><dd>The selected imported journal bytes, then the ordered receipt bytes appended after that import. An offset describes a position in their combined byte stream.</dd>
+<dt>Canonical journal</dt><dd>The authoritative ordered work-receipt record. Its configured authority is PostgreSQL.</dd>
+<dt>Compaction</dt><dd>Summarization of earlier chat context to make room for continued work. A summary can omit the reason behind a decision or an unresolved follow-up.</dd>
+<dt>Operator</dt><dd>The engineer who uses RA, starts and closes meetings, confirms changes, and directs recovery or publication when applicable.</dd>
+<dt>Projection</dt><dd>A derived RA Markdown view of a receipt, organized by day or project for browsing.</dd>
+<dt>Recovery intent and acknowledgment (ACK)</dt><dd>The intent holds enough information to resume one journal-and-view write. The ACK records a digest after independent verification of the committed event. Each is a local file.</dd>
+<dt>Work receipt</dt><dd>A short record of meaningful work, its outcome or decision, and any evidence and follow-ups. A receipt can describe work that remains open.</dd>
+<dt>UUID and task ID</dt><dd>A UUID identifies one receipt operation. A task ID, when known, relates work on the same item across multiple receipts.</dd>
+</dl>
+<h3>Evidence labels used in this document</h3>
+<p><strong>Observed</strong> identifies direct configuration, source, metadata, or an existing bounded test result. Source observation establishes implementation, while a test result establishes the exercised scenario. <strong>Documented but not exercised</strong> identifies an operating rule checked against its specification or operator clarification. <strong>Unverified</strong> identifies the point where available evidence ends.</p>
+<p class="small">The example is fictional throughout. The workflow specification, architecture views, and physical schema describe the Codex installation. The earlier portfolio draft supplied leads and diagram layouts. The evidence index identifies the owning sources for the claims.</p>
+
+<footer><span>Codex deployment · December 2026</span><span>12</span></footer>
+</section>
+
+<section class="page" id="model">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>Appendix A · Physical Data Model</h2>
+<p>Moving the journal into PostgreSQL required a way to preserve the original bytes, account for how the import handled them, and store future receipts in order. Two tables hold the byte stream. Two describe the import and its audit decisions. The <code>ra_shadow_v1</code> name survived the mirror trial. In the current mode its event table serves the authoritative tail. <a class="xref" href="#evidence">[E2, E3, E5, E9]</a></p>
+<figure><svg viewBox="0 0 696 304" role="img" aria-labelledby="model-arrow-title model-arrow-desc">
+<title id="model-arrow-title">Purpose and relationships of the four journal tables</title>
+<desc id="model-arrow-desc">The manifest identifies the expected historical import. The raw stage preserves the original journal bytes. The decision table records how each imported range was treated. The event table holds later receipts. Foreign keys link the decision to raw stage and raw stage to manifest. No foreign key joins the two byte streams.</desc>
+<defs><marker id="model-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#21477c"/></marker></defs>
+<rect x="9" y="4" width="342" height="80" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="22" y="22" class="lane">SNAPSHOT MANIFEST</text><text x="22" y="40" class="mono">ra_v1.ra_migration_manifest</text><text x="22" y="57" class="sub">PK  snapshot_sha256</text><text x="22" y="73" class="sub">Identifies the import and its expected size.</text>
+<rect x="9" y="111" width="342" height="80" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="22" y="129" class="lane">IMPORTED RAW RANGES</text><text x="22" y="147" class="mono">ra_v1.ra_raw_stage</text><text x="22" y="164" class="sub">PK  snapshot_sha256, ordinal</text><text x="22" y="180" class="sub">Preserves the original journal bytes.</text>
+<rect x="9" y="218" width="342" height="80" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="22" y="236" class="lane">MIGRATION DISPOSITIONS</text><text x="22" y="254" class="mono">ra_v1.ra_migration_decision</text><text x="22" y="271" class="sub">PK  snapshot_sha256, ordinal</text><text x="22" y="287" class="sub">Records how each imported range was treated.</text>
+<rect x="378" y="111" width="309" height="80" rx="8" fill="#edf3fc" stroke="#c2cfe2"/><text x="391" y="129" class="lane">COMMITTED RECEIPT TAIL</text><text x="391" y="147" class="mono">ra_shadow_v1.ra_shadow_event</text><text x="391" y="164" class="sub">PK  source_event_id</text><text x="391" y="180" class="sub">Stores each later receipt under its UUID.</text>
+<path d="M42 108 V87" fill="none" stroke="#21477c" stroke-width="1.65" marker-end="url(#model-arrow)"/><text x="53" y="102" class="label">FK snapshot_sha256</text>
+<path d="M42 215 V194" fill="none" stroke="#21477c" stroke-width="1.65" marker-end="url(#model-arrow)"/><text x="53" y="209" class="label">FK (snapshot_sha256, ordinal)</text>
+<path d="M352 151 H375" fill="none" stroke="#21477c" stroke-width="1.65" stroke-dasharray="4 3" marker-end="url(#model-arrow)"/><text x="388" y="216" class="sub">Dashed arrow · next byte range, no FK</text>
+<text x="388" y="233" class="sub">The reader joins the bytes in range order.</text>
+</svg><figcaption>Figure 4. Solid relationships represent database foreign keys. Each manifest can have zero or more spans, and each span can have zero or one decision. The dashed path shows application-validated byte-stream continuation.</figcaption></figure>
+<h3>Synthetic byte ranges</h3>
+<p>The selected baseline is <code>[0,50)</code> followed by <code>[50,120)</code>. Its first 120 bytes must match the pinned SHA-256. Events A and B add <code>[120,165)</code> and <code>[165,200)</code>. Each start offset is inclusive and each end offset is exclusive. The reconstructed length is 200. If B moves to <code>[166,201)</code>, it still carries 35 bytes and can satisfy its row length check. The reader rejects the gap at offset 165.</p>
+<h3>What the schema enforces</h3>
+<p>Primary keys enforce identity. Foreign keys link migration provenance. Row checks enforce valid range shape and lengths. The tail has no foreign key to the baseline and no exclusion constraint for overlaps. The writer allocates offsets under its table lock and the reader checks full-stream continuity. The read path selects the pinned raw-stage ranges and the event tail. Migration dispositions do not filter the canonical bytes.</p>
+<p class="small">The file store holds the pending intent, per-UUID event and ACK files, projections, archived journal and backup dumps. The four tables below describe the PostgreSQL side of the boundary.</p>
+
+<footer><span>Codex deployment · December 2026</span><span>13</span></footer>
+</section>
+
+<section class="page" id="dictionary1">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>Appendix A · Migration identity and bytes</h2>
+<p class="small">Column, key, check, and index definitions are from the prior metadata-only inspection. No defaults were observed. This draft cross-checked the installed read/write paths and did not refresh the catalog with WSL stopped. <a class="xref" href="#evidence">[E2, E3, E9]</a></p>
+<h3><code>ra_v1.ra_migration_manifest</code></h3>
+<p>Identifies a source snapshot and describes the import’s expected size, range count, and policy. Migration import and audit use it. Its key lets the database require a named import before accepting a raw-stage span. The normal writer and canonical reader do not query it.</p>
+<table><thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Role and check</th></tr></thead><tbody>
+<tr><td><code>snapshot_sha256</code></td><td><code>text</code></td><td>No</td><td>Primary key. Exactly 64 lowercase hexadecimal characters.</td></tr>
+<tr><td><code>source_length</code></td><td><code>bigint</code></td><td>No</td><td>Expected byte length, ≥ 0.</td></tr>
+<tr><td><code>planned_count</code></td><td><code>bigint</code></td><td>No</td><td>Expected number of staged ranges, ≥ 1.</td></tr>
+<tr><td><code>policy</code></td><td><code>text</code></td><td>No</td><td>Fixed to <code>marker-review-v1</code>.</td></tr>
+</tbody></table>
+<p><strong>Keys and indexes.</strong> PK <code>(snapshot_sha256)</code>, backed by the table’s only index, a unique B-tree. No outgoing foreign key.</p>
+<h3><code>ra_v1.ra_raw_stage</code></h3>
+<p>Holds the exact original byte spans so RA can reconstruct history without normalizing Markdown. Import writes it. Migration audit and the canonical reader consult it. The reader selects the pinned snapshot and orders by ordinal.</p>
+<table><thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Role and check</th></tr></thead><tbody>
+<tr><td><code>snapshot_sha256</code></td><td><code>text</code></td><td>No</td><td>First PK column and FK to manifest.</td></tr>
+<tr><td><code>ordinal</code></td><td><code>bigint</code></td><td>No</td><td>Second PK column, ≥ 0.</td></tr>
+<tr><td><code>start_pos</code></td><td><code>bigint</code></td><td>No</td><td>Inclusive byte offset, ≥ 0.</td></tr>
+<tr><td><code>end_pos</code></td><td><code>bigint</code></td><td>No</td><td>Exclusive byte offset, ≥ <code>start_pos</code>.</td></tr>
+<tr><td><code>raw</code></td><td><code>bytea</code></td><td>No</td><td>Original bytes. <code>octet_length(raw) = end_pos - start_pos</code>.</td></tr>
+<tr><td><code>append_time_text</code></td><td><code>text</code></td><td>Yes</td><td>Optional timestamp text from the source. Selection uses reconstructed headings.</td></tr>
+</tbody></table>
+<p><strong>Keys and indexes.</strong> PK <code>(snapshot_sha256, ordinal)</code> with one unique B-tree. FK <code>(snapshot_sha256)</code> references <code>ra_v1.ra_migration_manifest(snapshot_sha256)</code>.</p>
+
+<footer><span>Codex deployment · December 2026</span><span>14</span></footer>
+</section>
+
+<section class="page" id="dictionary2">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>Appendix A · Audit and live receipt tail</h2>
+<h3><code>ra_v1.ra_migration_decision</code></h3>
+<p>Preserves the historical audit decision for each imported span so migration review can explain how the import classified it. Migration tools write and read it. Canonical reconstruction bypasses this table, including for spans classified as quarantined. The live writer stores incoming receipts in the tail table.</p>
+<table><thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Role and check</th></tr></thead><tbody>
+<tr><td><code>snapshot_sha256</code></td><td><code>text</code></td><td>No</td><td>First column of PK and composite FK.</td></tr>
+<tr><td><code>ordinal</code></td><td><code>bigint</code></td><td>No</td><td>Second column of both keys, ≥ 0.</td></tr>
+<tr><td><code>disposition</code></td><td><code>text</code></td><td>No</td><td><code>retained_unvalidated</code> with a null reason, or <code>quarantined</code> with an allowed reason.</td></tr>
+<tr><td><code>reason</code></td><td><code>text</code></td><td>Yes</td><td>Quarantine requires <code>unparsed_prefix</code> or <code>marker_review</code>.</td></tr>
+</tbody></table>
+<p><strong>Keys and indexes.</strong> PK <code>(snapshot_sha256, ordinal)</code> with one unique B-tree. The two columns form an FK to <code>ra_v1.ra_raw_stage(snapshot_sha256, ordinal)</code>.</p>
+<h3><code>ra_shadow_v1.ra_shadow_event</code></h3>
+<p>Stores later receipts under their UUID to support ordered reconstruction and recovery by identity. Historical mirroring and backfill wrote here. The live writer reads the tail end, appends or reuses a row, and independently verifies that row by UUID. The canonical reader fetches all tail ranges in byte order.</p>
+<table><thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Role and check</th></tr></thead><tbody>
+<tr><td><code>source_event_id</code></td><td><code>uuid</code></td><td>No</td><td>Primary key. Reused by recovery.</td></tr>
+<tr><td><code>start_pos</code></td><td><code>bigint</code></td><td>No</td><td>Inclusive offset, ≥ 0.</td></tr>
+<tr><td><code>end_pos</code></td><td><code>bigint</code></td><td>No</td><td>Exclusive offset, > <code>start_pos</code>.</td></tr>
+<tr><td><code>raw</code></td><td><code>bytea</code></td><td>No</td><td>Exactly <code>end_pos - start_pos</code> bytes, at most 8 MiB.</td></tr>
+</tbody></table>
+<p><strong>Keys and indexes.</strong> PK <code>(source_event_id)</code> with one unique B-tree. No foreign key or range-exclusion constraint.</p>
+<p class="small">Receipt fields such as the task ID, Mountain local append timestamp, project, title, result, and follow-up are serialized as Markdown inside <code>raw</code>. The original receipt bytes govern the stored length; queryable relational fields are limited to identity and range. <a class="xref" href="#evidence">[E2, E3, E9]</a></p>
+
+<footer><span>Codex deployment · December 2026</span><span>15</span></footer>
+</section>
+
+<section class="page" id="evidence">
+<header class="top"><span>REVIEW ASSISTANT</span><span>arc42 · Technical architecture</span></header>
+<h2>Appendix B · Evidence and verification</h2>
+<table><thead><tr><th>Ref.</th><th>Owning evidence</th></tr></thead><tbody>
+<tr><td>E1</td><td>Installed Codex Review Assistant <code>SKILL.md</code>, project <code>README.md</code>, and entry-update and handoff prompts. The prompts explain capture and review intent. Their older file-authority wording is historical where it conflicts with the mode files and installed paths.</td></tr>
+<tr><td>E2</td><td>Installed <code>review_assistant.py</code>, <code>primary_journal.py</code>, <code>shadow_capture_pg.py</code>, <code>shadow_outbox.py</code> and <code>shadow_pg_session.py</code>. Both mode files inspected for this draft. Source traces cover the append, independent lookup, retained event and ACK, view replay, and coordinated file write.</td></tr>
+<tr><td>E3</td><td>Installed <code>read_journal.py</code>, <code>read_journal_fast.py</code>, and the reader bootstrap. Snapshot query, byte checks, filtering and configured source. Writer archive and mode-change pin checked at the call site.</td></tr>
+<tr><td>E4</td><td><code>workflow-v1-spec.md</code>, the Workflow v1 build package and acceptance notes, the installed Morning Focus Brief skill, and the local-publication specification and runbook. Aegis governs engineering change and its artifacts. The installed RA skill governs the Codex workflow.</td></tr>
+<tr><td>E5</td><td>December 3–4 rollout checkpoint records for the native writer fix, history backfill, canonical reader cutover, PostgreSQL writer acceptance, and journal archival/rollback. Failure scenarios are bounded to the existing acceptance evidence.</td></tr>
+<tr><td>E6</td><td>Direct-reader comparison matrix and installation receipt. Equivalent output and error behavior are bounded to the tested inputs.</td></tr>
+<tr><td>E7</td><td>Windows Task Scheduler metadata, the scheduled backup runner and Session 0 restore receipt, plus the scheduler audit. An overnight checkpoint is present. A completed signed-out overnight receipt was not present in that checkpoint.</td></tr>
+<tr><td>E8</td><td>Operator clarification of capture intent, recovery authorization, meeting resumption, reporting/promotion handoff and the shared Sunday-through-Saturday window. Operational workflow guidance, distinct from source or test evidence.</td></tr>
+<tr><td>E9</td><td>Prior December 2026 metadata-only, read-only PostgreSQL 18.6 catalog inspection recorded columns, constraints, indexes, trigger and rule inventory, and effective privileges. Current mode files were inspected again. WSL was stopped, so the prior catalog is reported with its original scope.</td></tr>
+</tbody></table>
+<p class="small">References identify internal evidence by role or filename without including private locations or receipt payloads. The CSV example is synthetic. The architecture structure follows the <a href="https://arc42.org/overview/">official arc42 template</a> and the linked <a href="https://www.workingsoftware.dev/software-architecture-documentation-the-ultimate-guide/">Working Software guide</a>.</p>
+
+<footer><span>Codex deployment · December 2026</span><span>16</span></footer>
+</section>
+</main></body></html>

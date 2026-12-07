@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Week with Review Assistant</title>
+<style>
+:root {
+  color-scheme: light;
+  --navy: #142d50;
+  --ink: #17263a;
+  --rule: #b4c5db;
+  --link: #214d83;
+  --paper: #fff;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #e8eef6;
+  color: var(--ink);
+  font: 11.1pt/1.38 "Segoe UI", Arial, sans-serif;
+}
+main { max-width: 8.5in; margin: 0 auto; }
+.page {
+  position: relative;
+  background: var(--paper);
+  margin: 18px 0;
+  padding: .64in .61in .61in;
+  min-height: 10.6in;
+}
+.page:first-child { border-top: .12in solid var(--navy); padding-top: .52in; }
+h1, h2 { color: var(--navy); line-height: 1.14; break-after: avoid; }
+h1 {
+  margin: 0 0 .22in;
+  font-size: 28pt;
+  letter-spacing: -.027em;
+}
+h2 { margin: 13px 0 6px; font-size: 15.5pt; letter-spacing: -.013em; }
+.story h2:first-child { margin-top: 0; }
+p { margin: 0 0 7px; orphans: 2; widows: 2; }
+code { font: .93em Consolas, "Courier New", monospace; }
+a { color: var(--link); text-underline-offset: 2px; }
+.continuation {
+  position: absolute;
+  top: .27in;
+  left: .61in;
+  right: .61in;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--navy);
+  font-size: 9pt;
+}
+.folio {
+  position: absolute;
+  left: .61in;
+  right: .61in;
+  bottom: .27in;
+  border-top: 1px solid var(--rule);
+  padding-top: 5px;
+  text-align: right;
+  color: var(--navy);
+  font-size: 9pt;
+}
+.keep { white-space: nowrap; }
+.print-reference { display: none; }
+@page { size: Letter; margin: 0; }
+@media print {
+  html, body { background: var(--paper); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  main { max-width: none; }
+  .page { margin: 0; min-height: 11in; break-after: page; }
+  .page:last-child { break-after: auto; }
+  .screen-reference { display: none; }
+  .print-reference { display: inline; }
+}
+@media screen and (max-width: 700px) {
+  .page, .page:first-child { padding: 26px 21px 30px; min-height: auto; }
+  .continuation, .folio { display: none; }
+  h1 { font-size: 29pt; }
+}
+</style>
+</head>
+<body>
+<main>
+<section class="page" aria-labelledby="title">
+<h1 id="title">A Week with Review Assistant</h1>
+<p>Review Assistant (RA) is a skill for Codex, an AI coding assistant. Maya uses it for work projects and personal tasks. At meaningful stopping points, Codex follows the skill’s instructions and saves a short note in her work journal. It records what she decided and why, what she finished, and what she needs to follow up on. Capturing those details is part of the workflow, so Maya can stay focused on the work in front of her.</p>
+<p>On Monday morning, Maya and her coworkers are all figuring out where they left off. One flips through a notebook and checks a few sticky notes. Another searches for Friday’s notes in Obsidian. Maya opens Codex and asks what she finished last week and what’s still open. Codex pulls up her saved review and checks it against her backlog. The dashboard fix is done. The proposed change to the CSV export is still open. With that in front of her, Maya can get on with deciding what to work on this week.</p>
+
+<h2>Planning the week</h2>
+<p>Maya asks Codex to start a weekly planning meeting. They begin with what’s still open from last week. <span class="keep">CSV-042</span> needs a dependency check before Maya can decide whether to rename the export columns. Codex pulls up the backlog to see what else is waiting. A report fix is the next new task Maya wants to take on.</p>
+<p>They look at the calendar before she commits. A personal appointment cuts into Wednesday afternoon, and Thursday has a longer stretch of open time. Maya decides the week has room for the CSV check and the report fix. She’ll start with the CSV, tackle the fix later in the week, and leave a lower-priority cleanup in the backlog.</p>
+<p>Codex saves the weekly plan with those priorities. Maya confirms the meeting is complete.</p>
+
+<h2>Setting Monday’s focus</h2>
+<p>Maya starts her daily planning meeting and asks Codex to pull up the weekly plan. She picks the reporting project as Monday’s focus. By the end of the day, she wants a list of the reports that rely on the current CSV headers and a note on anything she couldn’t verify. Her calendar has half an hour free before lunch, so she sets it aside for the check. The report fix stays on the plan for later in the week.</p>
+<p>Codex saves Monday’s plan and asks whether there’s anything else to cover. “That’s everything. Let’s close the meeting,” Maya says. The Morning Report email arrives with her focus for the day, the time she set aside, and the work she chose to defer.</p>
+<h2>Saving a thought for later</h2>
+<p>Maya opens the reporting project in Codex and brings up <span class="keep">CSV-042</span>. As she starts looking at the headers, she remembers she needs to book an oil change. “RA, please note that I need to schedule an oil change,” she says. Codex saves it as a personal follow-up in her Review Assistant journal. Maya goes back to the export and can look up the reminder when she next plans her personal tasks.</p>
+<p>She can use the same request to save a note for any project she names.</p>
+<footer class="folio">1</footer>
+</section>
+<section class="page" aria-labelledby="decision">
+<header class="continuation">A Week with Review Assistant</header>
+<div class="story">
+<h2 id="decision">The CSV decision</h2>
+<p>Maya is considering renaming a few columns in the export. Before touching the code, she asks Codex to check what uses the current headers. Codex finds a note in the project journal about a report that reads those columns by name. A rename could break a report people already use.</p>
+<p>“Let’s keep the headers for this release,” Maya says. “Before we revisit the rename, I want to know which other reports use them.”</p>
+<p>At that stopping point, Codex follows the Review Assistant skill and saves a <strong>work receipt</strong> for <span class="keep">CSV-042</span>. It records the decision to keep the headers, links to the project note that explains why, and lists the dependency check Maya still needs to do.</p>
+
+<h2>Picking up <span class="keep">CSV-042</span> in a fresh chat</h2>
+<p>When her half-hour block starts, Maya opens a fresh Codex chat. “Let’s pick up <span class="keep">CSV-042</span>.” Codex searches the Review Assistant journal for the work item and finds the receipt. It recovers Maya’s decision to keep the headers for this release, then follows the link to the project note to find the report she wanted to check first.</p>
+<p>Maya opens that report’s code in Codex and confirms that it reads <code>report_date</code> by name. That gives her a concrete place to start. She asks Codex to search the reporting project for other uses of that header.</p>
+
+<h2>Finding the other dependencies</h2>
+<p>Codex’s search turns up a second report that mentions <code>report_date</code>. Maya opens its code and confirms that it reads the column by name. The project notes also mention an overnight import that uses the same CSV. To tell whether the import depends on <code>report_date</code>, Maya needs to check how its configuration maps the incoming columns.</p>
+<p>Maya confirms that the imported CSV uses UTF-8. “RA, please note the encoding type of the imported CSV file for reference,” she says.</p>
+<p>When her half-hour block ends, Codex follows the Review Assistant skill and saves a second work receipt for <span class="keep">CSV-042</span>. It names both confirmed reports and points to the code Maya checked. It records the overnight import as an open question and points her to the import’s column mapping for the next check. At Maya’s request, Codex also saves the UTF-8 encoding in that receipt.</p>
+
+<h2>Reviewing Monday</h2>
+<p>That evening, Maya opens Codex and says, “I’m here for today’s review.” Codex pulls up Monday’s plan, the day’s work receipts, and her calendar. A receipt shows she reviewed a teammate’s code on another project. Maya confirms she attended the team check-in on her calendar and adds a support call that came up in the afternoon.</p>
+<p>They compare the day’s main focus with what Maya planned. She wanted to identify reports that rely on the current CSV headers and flag anything she couldn’t verify. The two <span class="keep">CSV-042</span> receipts show that she confirmed two reports and left the overnight import open.</p>
+<p>Maya chooses a starting point for Tuesday. She’ll open the import’s configuration and check whether its column mapping expects <code>report_date</code>. Codex saves Monday’s debrief with the code review, meeting, and call. It carries forward the import check as Maya’s next work step and the oil-change reminder as a personal follow-up.</p>
+
+</div>
+<footer class="folio">2</footer>
+</section>
+<section class="page" aria-labelledby="saved">
+<header class="continuation">A Week with Review Assistant</header>
+<div class="story">
+<p>At Tuesday’s morning planning meeting, Codex will pull up Monday’s debrief so Maya can fit the import check around the rest of her day. This is the routine Maya has built with Review Assistant and follows every workday. She starts with the previous debrief and ends by recording what got done and what carries forward.</p>
+<h2 id="saved">What Review Assistant saved</h2>
+<p>RA writes each receipt to the journal database and checks that it can read it back before updating the daily and project views. The receipts hold the decision and findings. The plan records what Maya agreed to do, and the review records where she left off. A fresh chat can look up those records even when an earlier chat has been summarized or is unavailable.</p>
+<p>For details on capture, storage, and recovery, see the <a class="screen-reference" href="Review-Assistant-Architecture.pdf">Review Assistant technical document</a><span class="print-reference">Review Assistant technical document (<code class="keep">Review-Assistant-Architecture.pdf</code>)</span>.</p>
+
+<h2>Closing the week on Friday</h2>
+<p>On Friday afternoon, Maya starts her weekly review. Codex brings up the week’s debriefs and checks the work receipts behind them. On the reporting project, Maya finished and verified the report fix on Thursday. On another project, she completed a teammate’s code review. <span class="keep">CSV-042</span> moved forward too. She decided to keep the headers for this release and confirmed two dependencies. The overnight import check carries into next week.</p>
+<p>Once Maya agrees that the review reflects what happened, Codex saves it and drafts the private <strong>Weekly Status Report</strong> for the same Monday-to-Friday workweek. The report opens with a summary of the week’s priority tasks, what moved forward, and what remains open. On a new page, it gives a detailed accounting of every receipt for the week’s professional work.</p>
+<p>If Maya’s supervisor asks for more detail about <span class="keep">CSV-042</span>, she can turn straight to that accounting. It shows why she kept the headers, which reports she checked, and what she still needs to verify about the overnight import.</p>
+
+<h2>Conclusion</h2>
+<p>Review Assistant took routine note-taking off Maya’s hands. As she moved between projects, it saved the decisions, results, and follow-ups she’d need later. She could stay focused on the work in front of her and return to an organized record whenever she needed to pick something up again.</p>
+<p>On Friday afternoon, the department supervisor asked everyone for a status report. Maya had already reviewed hers. It gave a concise account of what she’d accomplished across projects, with the individual receipts ready if her supervisor asked for details. Around her, coworkers were flipping through notebooks, checking sticky notes, and searching old chats to reconstruct what they’d worked on and what they’d finished. Maya sent her report and packed up for the weekend.</p>
+</div>
+<footer class="folio">3</footer>
+</section>
+</main>
+</body>
+</html>

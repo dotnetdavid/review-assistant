@@ -1,0 +1,5 @@
+interface:
+  display_name: "Review Assistant"
+  short_description: "Capture work and resume it across chats"
+  default_prompt: "Use $review-assistant to recall the last decision and its open follow-up."
+
